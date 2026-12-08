@@ -164,6 +164,7 @@ main.single{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 /* ── 22/11: 3 השאלות לליד מטופס מטא ── */
 .qs .qq{border:0;min-width:0;padding:0}
 .qs .qq+.qq{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.qs .qq.qsub{border-top:0;margin-top:10px;padding-top:0}.qs .qsub[hidden]{display:none}.qs .qsub .qt{font-size:15px;font-weight:700}
 .qs legend{display:contents}
 .qs .qn{display:block;color:var(--red2);font-size:13px;font-weight:700}
 .qs .qt{display:block;font-size:18px;font-weight:800;line-height:1.35;margin:3px 0 9px;text-wrap:pretty}
@@ -305,7 +306,10 @@ function story(t, bolds){
 var QQ = [
   { k: 'price', many: false, o: [['in', 'בתוך התקציב'], ['near', 'קרוב, תלוי בדירה'], ['low', 'אני מכוון/ת למחיר נמוך יותר']] },
   { k: 'must', many: true, t: 'על מה אין מצב להתפשר בבית שלך? אפשר לבחור כמה.', o: [['mamad', 'ממ״ד'], ['parking', 'חניה'], ['elevator', 'מעלית'], ['balcony', 'מרפסת'], ['none', 'יש את הרצוי ויש את המצוי, אין לי תנאי חובה.']] },
-  { k: 'money', many: false, t: 'איפה זה תופס אותך?', o: [['ready', 'יש לי הון עצמי ואפשר להתקדם'], ['sell', 'אני צריך/ה למכור דירה קודם'], ['check', 'עוד לא בדקתי מימון'], ['start', 'אני רק מתחיל/ה לחפש']] }
+  { k: 'money', many: false, t: 'איפה זה תופס אותך?', o: [['ready', 'יש לי הון עצמי ואפשר להתקדם'], ['check', 'עוד לא בדקתי מימון'], ['start', 'אני רק מתחיל/ה לחפש']] },
+  /* 08/12 (גל): "איפה אתם גרים היום? צריך למכור קודם?" חזרה כשאלה 3 בעמוד (ירדה מהטופס). "צריך למכור" = ליד בלעדיות. לכן "צריך למכור" ירד משאלת המימון */
+  { k: 'now', many: false, t: 'איפה אתם גרים היום?', o: [['sell', 'בדירה שלי, וצריך למכור אותה כדי לקנות'], ['own', 'בדירה שלי, ולא צריך למכור'], ['rent', 'בשכירות'], ['other', 'אצל ההורים או אחר']],
+    sub: { k: 'nowCity', on: ['sell', 'own'], t: 'באיזו עיר הדירה שלך?', o: [['rg', 'רמת גן'], ['giv', 'גבעתיים'], ['tlv', 'תל אביב'], ['other', 'עיר אחרת']] } }
 ];
 var QEND = { fit: 'תודה, התשובות אצל רז.\nהשלב הבא: לראות את הדירה מקרוב.',
   low: 'תודה, התשובות אצל רז.\nמעל 15 שנים קבוצת תום הרוש מלווה אנשים בדרך ליעדים הנדל״ניים שלהם, עוד במשרדנו מאגר מרשים של נכסים שעשויים להתאים לך יותר, נבדוק איתך בשיחה מה הכי מתאים לך.',
@@ -324,7 +328,9 @@ function qBox(d, key, req){
   var qs = QQ.filter(function(q){ return QSKIP.indexOf(q.k) < 0; });
   var inner = d.qual.done ? qEnd(d.qual, key, req) : qs.map(function(q, i){
     return '<fieldset class="qq" data-q="' + q.k + '"><legend><span class="qn">שאלה ' + (i + 1) + ' מתוך ' + qs.length + '</span><span class="qt">' + esc(qTitle(q, d.prop.price)) + '</span></legend>'
-      + q.o.map(function(o){ return '<button type="button" class="qo" data-v="' + o[0] + '" aria-pressed="false">' + esc(o[1]) + '</button>'; }).join('') + '</fieldset>';
+      + q.o.map(function(o){ return '<button type="button" class="qo" data-v="' + o[0] + '" aria-pressed="false">' + esc(o[1]) + '</button>'; }).join('') + '</fieldset>'
+      + (q.sub ? '<fieldset class="qq qsub" data-q="' + q.sub.k + '" hidden><legend><span class="qt">' + esc(q.sub.t) + '</span></legend>'
+        + q.sub.o.map(function(o){ return '<button type="button" class="qo" data-v="' + o[0] + '" aria-pressed="false">' + esc(o[1]) + '</button>'; }).join('') + '</fieldset>' : '');
   }).join('') + '<button type="button" class="qgo qsend">לשליחת התשובות לרז</button><div class="err" role="alert"></div>';
   return '<section class="sec qs" id="qs" aria-label="' + (qs.length === 1 ? 'שאלה קצרה' : qs.length + ' שאלות קצרות') + '">' + inner + '</section>';
 }
@@ -348,13 +354,14 @@ function qWire(key){
         else if (v === 'none') A.must = ['none'];
         else { A.must = A.must.filter(function(x){ return x !== 'none'; }); A.must.push(v); }
       } else A[k] = v;
+      if (k === 'now') { var sub = box.querySelector('.qsub[data-q="nowCity"]'); if (sub) { var on = v === 'sell' || v === 'own'; sub.hidden = !on; if (!on) { delete A.nowCity; [].slice.call(sub.querySelectorAll('.qo')).forEach(function(o){ o.setAttribute('aria-pressed', 'false'); }); } } }
       [].slice.call(f.querySelectorAll('.qo')).forEach(function(o){ var x = o.getAttribute('data-v'); o.setAttribute('aria-pressed', String(k === 'must' ? A.must.indexOf(x) >= 0 : A[k] === x)); });
       err.textContent = '';
     } else if (b.classList.contains('qsend')) {
-      var miss = !A.price && QSKIP.indexOf('price') < 0 ? 'price' : !A.must.length ? 'must' : !A.money ? 'money' : '';
+      var miss = !A.price && QSKIP.indexOf('price') < 0 ? 'price' : !A.must.length ? 'must' : !A.money ? 'money' : !A.now && box.querySelector('.qq[data-q="now"]') ? 'now' : '';
       if (miss) { err.textContent = 'נשארה שאלה בלי תשובה.'; var first = box.querySelector('.qq[data-q="' + miss + '"] .qo'); if (first) first.focus(); return; }
       b.disabled = true; err.textContent = '';
-      var send = { must: A.must, money: A.money }; if (A.price) send.price = A.price;
+      var send = { must: A.must, money: A.money }; if (A.price) send.price = A.price; if (A.now) send.now = A.now; if (A.nowCity) send.nowCity = A.nowCity;
       qPost(send).then(function(j){
         var act = view.querySelector('.act .want');
         box.innerHTML = qEnd({ low: !!j.low }, key, !!(act && act.classList.contains('done')));
