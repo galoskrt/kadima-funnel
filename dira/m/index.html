@@ -301,7 +301,7 @@ function story(t, bolds){
     + (ps.length > 1 ? '<ul class="pts">' + ps.slice(1).map(function(p){ return point(p, bolds); }).join('') + '</ul>' : '') + '</section>';
 }
 
-/* ── 22/11 (גל, "מאשר הדמיה"): 3 שאלות לליד מטופס מטא. השרת מחזיר qual רק ללידים כאלה ── */
+/* ── 22/11 (גל, "מאשר הדמיה"): 3 שאלות לליד מטופס מטא. השרת מחזיר qual רק ללידים כאלה. 08/12: בלי שאלת המחיר כשהתקציב כבר נענה בטופס ── */
 var QQ = [
   { k: 'price', many: false, o: [['in', 'בתוך התקציב'], ['near', 'קרוב, תלוי בדירה'], ['low', 'אני מכוון/ת למחיר נמוך יותר']] },
   { k: 'must', many: true, t: 'על מה אין מצב להתפשר בבית שלך? אפשר לבחור כמה.', o: [['mamad', 'ממ״ד'], ['parking', 'חניה'], ['elevator', 'מעלית'], ['balcony', 'מרפסת'], ['none', 'יש את הרצוי ויש את המצוי, אין לי תנאי חובה.']] },
@@ -317,13 +317,16 @@ function qEnd(st, key, req){
   else h += '<button type="button" class="want qwant' + (req ? ' done' : '') + '" data-key="' + esc(key) + '" data-label="' + esc(QEND.fitBtn) + '"' + (req ? ' disabled' : '') + '>' + ico(req ? 'ccheck' : 'cal') + '<span>' + esc(req ? DONE : QEND.fitBtn) + '</span></button>';
   return h + '<div class="err" role="alert"></div></div>';
 }
+var QSKIP = [];   /* 08/12 (גל): מה שהליד כבר סימן בטופס לא נשאל שוב. השרת שולח qual.skip, למשל ['price'] כשהתקציב ידוע */
 function qBox(d, key, req){
   if (!d.qual) return '';
-  var inner = d.qual.done ? qEnd(d.qual, key, req) : QQ.map(function(q, i){
-    return '<fieldset class="qq" data-q="' + q.k + '"><legend><span class="qn">שאלה ' + (i + 1) + ' מתוך 3</span><span class="qt">' + esc(qTitle(q, d.prop.price)) + '</span></legend>'
+  QSKIP = d.qual.skip || [];
+  var qs = QQ.filter(function(q){ return QSKIP.indexOf(q.k) < 0; });
+  var inner = d.qual.done ? qEnd(d.qual, key, req) : qs.map(function(q, i){
+    return '<fieldset class="qq" data-q="' + q.k + '"><legend><span class="qn">שאלה ' + (i + 1) + ' מתוך ' + qs.length + '</span><span class="qt">' + esc(qTitle(q, d.prop.price)) + '</span></legend>'
       + q.o.map(function(o){ return '<button type="button" class="qo" data-v="' + o[0] + '" aria-pressed="false">' + esc(o[1]) + '</button>'; }).join('') + '</fieldset>';
   }).join('') + '<button type="button" class="qgo qsend">לשליחת התשובות לרז</button><div class="err" role="alert"></div>';
-  return '<section class="sec qs" id="qs" aria-label="3 שאלות קצרות">' + inner + '</section>';
+  return '<section class="sec qs" id="qs" aria-label="' + (qs.length === 1 ? 'שאלה קצרה' : qs.length + ' שאלות קצרות') + '">' + inner + '</section>';
 }
 function qPost(body){
   if (PV) return Promise.resolve({ ok: true, done: true, low: body.price === 'low' });   /* תצוגה לצוות: לא נשלח */
@@ -348,10 +351,11 @@ function qWire(key){
       [].slice.call(f.querySelectorAll('.qo')).forEach(function(o){ var x = o.getAttribute('data-v'); o.setAttribute('aria-pressed', String(k === 'must' ? A.must.indexOf(x) >= 0 : A[k] === x)); });
       err.textContent = '';
     } else if (b.classList.contains('qsend')) {
-      var miss = !A.price ? 'price' : !A.must.length ? 'must' : !A.money ? 'money' : '';
+      var miss = !A.price && QSKIP.indexOf('price') < 0 ? 'price' : !A.must.length ? 'must' : !A.money ? 'money' : '';
       if (miss) { err.textContent = 'נשארה שאלה בלי תשובה.'; var first = box.querySelector('.qq[data-q="' + miss + '"] .qo'); if (first) first.focus(); return; }
       b.disabled = true; err.textContent = '';
-      qPost({ price: A.price, must: A.must, money: A.money }).then(function(j){
+      var send = { must: A.must, money: A.money }; if (A.price) send.price = A.price;
+      qPost(send).then(function(j){
         var act = view.querySelector('.act .want');
         box.innerHTML = qEnd({ low: !!j.low }, key, !!(act && act.classList.contains('done')));
         var end = box.querySelector('.qend'); end.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center' });
