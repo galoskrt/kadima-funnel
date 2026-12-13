@@ -96,6 +96,14 @@ main.single>.raz{display:none}   /* כרטיס רז של הקטלוג. בעמו�
 .place .ic{width:17px;height:17px;color:var(--red)}
 .hook{font-size:29px;font-weight:900;line-height:1.14;margin-top:14px;color:var(--wine);text-wrap:balance}
 .hsub{font-size:16.5px;font-weight:500;color:var(--ink2);margin-top:8px;text-wrap:pretty}
+/* 13/12 (גל): התאמה 3 מתוך 3 מול מה שסימן בטופס. מלאה = ירוק. חלקית = מאגר פנימי, בלי ציון */
+.fit{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:14px;font-size:15px;line-height:1.5;text-wrap:pretty}
+.fit svg{flex:0 0 auto;width:22px;height:22px;margin-top:1px}
+.fit b{display:block;font-size:16px;margin-bottom:2px}
+.fit.full{background:rgba(21,122,58,.08);color:#0f5a2b}
+.fit.full svg{color:var(--green)}
+.fit.part{background:var(--tint);color:var(--ink2)}
+.fit.part svg{color:var(--red)}
 .chips{list-style:none;display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}
 .chips li{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid rgba(15,18,22,.07);border-radius:999px;padding:6px 12px 6px 11px;font-size:14px;font-weight:600;color:var(--ink2)}
 .chips .ic{width:16px;height:16px;color:var(--red)}
@@ -413,6 +421,7 @@ function single(d){
     + (place ? '<p class="place">' + ico('pin') + '<span>' + esc(place) + '</span></p>' : '')
     + '<h1 class="hook">' + esc(hook) + '</h1>' + (sub ? '<p class="hsub">' + esc(sub) + '</p>' : '')
     + (facts.length ? '<ul class="chips" aria-label="הפרטים">' + facts.map(function(f){ return '<li>' + ico(pick(R_FACT, f, 'ccheck')) + '<span>' + esc(f) + '</span></li>'; }).join('') + '</ul>' : '')
+    + fitBox(d.fit)
     + '</section>';
 
   var hl = (!C.story && (p.highlights || []).length) ? '<section class="sec story">' + bullets(p.highlights, []) + '</section>' : '';
@@ -436,6 +445,11 @@ function single(d){
   qWire(k);
   stickyBar();
   step('m_view', k);
+}
+function fitBox(n){   /* 13/12 (גל): השרת שולח fit (0-3) רק כשהליד סימן חדרים ותקציב */
+  if (n === 3) return '<div class="fit full">' + ico('ccheck') + '<div><b>התאמה מלאה לחיפוש שלך</b>התקציב ומספר החדרים שסימנת מתאימים בדיוק לדירה הזו, והיא באזור שחיפשת.</div></div>';
+  if (n === 1 || n === 2) return '<div class="fit part">' + ico('pin') + '<div>לקבוצת תום הרוש יש מאגר דירות פנימי, וחלק מהדירות לא מגיעות לפרסום בכלל. רז יעבור איתך על מה שמתאים בדיוק למה שחיפשת.</div></div>';
+  return '';
 }
 function wantBtn(req, k){
   return '<button type="button" class="want' + (req ? ' done' : '') + '" data-key="' + esc(k) + '"' + (req ? ' disabled' : '') + '>'
