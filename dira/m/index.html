@@ -184,6 +184,9 @@ main.single{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .qgo.done{background:var(--green);opacity:1}
 .qend p{white-space:pre-line;font-size:17px;line-height:1.55}
 .qend .qgo,.qend .want{margin-top:14px}
+/* 14/12 (גל): שאלת השימור בראש העמוד, מהקישור בהודעת השימור */
+.nq{margin:0 0 14px}.nq .qt{display:block;font-size:19px;font-weight:800;line-height:1.35;margin-bottom:6px;text-wrap:pretty}.nq .nqs{color:var(--ink2);font-size:15px;margin-bottom:6px}
+.nq .qo[disabled],.nq .qgo[disabled]{opacity:.6;cursor:default}.nq .qend p{margin:0}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}.bar{transition:none}.track{scroll-behavior:auto}}
 </style>
 </head>
@@ -329,6 +332,41 @@ function qEnd(st, key, req){
   else h += '<button type="button" class="want qwant' + (req ? ' done' : '') + '" data-key="' + esc(key) + '" data-label="' + esc(QEND.fitBtn) + '"' + (req ? ' disabled' : '') + '>' + ico(req ? 'ccheck' : 'cal') + '<span>' + esc(req ? DONE : QEND.fitBtn) + '</span></button>';
   return h + '<div class="err" role="alert"></div></div>';
 }
+/* ── 14/12 (גל): שימור לידים שלא ענו. הודעה 1 (וגם 2) = "מה הכי עוצר אותך כרגע?", הודעה 3 = "החיפוש שלך עדיין פתוח?".
+   לחיצה אחת שולחת. השרת: /yad2/nudge → הערה בדשבורד, הודעה לרז בקבוצה, "צריך למכור" = 🔑. תצוגה לצוות: ?p=kr&nudge=1 או 3 ── */
+var NQ = { 1: { t: 'מה הכי עוצר אותך כרגע?', sub: 'לחיצה אחת, ונחזור אליך רק עם מה שרלוונטי לך.' }, 3: { t: 'החיפוש שלך עדיין פתוח?', sub: 'לחיצה אחת, ונדע אם להמשיך לשלוח לך דירות.' } };
+var NQ_PV = { 1: [['nofit', 'עוד לא ראיתי דירה שבאמת מתאימה לי'], ['sell', 'קודם צריך למכור את הדירה שלי'], ['money', 'מחכה למשכנתא או להון עצמי'], ['start', 'רק מתחיל/ה לבדוק'], ['found', 'כבר מצאתי דירה'], ['call', 'תתקשרו אליי']],
+  3: [['still', 'כן, עדיין בחיפושים'], ['call', 'אשמח שתתקשרו אליי'], ['found', 'לא תודה, כבר מצאתי']] };
+function nqThanks(q, a, first){
+  var hi = first ? 'תודה ' + first + ', קיבלנו.' : 'תודה, קיבלנו.';
+  if (q === 1) return hi + ' רז יחזור אליך עם מה שבאמת מתאים לך.';
+  if (a === 'found') return (first ? 'תודה ' + first : 'תודה') + ', ובהצלחה בבית החדש. לא נשלח לך יותר הודעות על החיפוש.';
+  if (a === 'call') return hi + ' רז יחזור אליך.';
+  return hi + ' נמשיך לשלוח לך רק דירות שמתאימות למה שחיפשת.';
+}
+function nBox(d){
+  var n = d.nudge; if (!n || n.done || !NQ[n.q]) return '';
+  var opts = (n.opts || []).map(function(o){ return [o.k, o.t]; });
+  var main = opts.filter(function(o){ return !(n.q === 1 && o[0] === 'call'); }), call = n.q === 1 ? opts.filter(function(o){ return o[0] === 'call'; })[0] : null;
+  return '<section class="sec nq" id="nq" data-q="' + n.q + '" data-first="' + esc(d.first || '') + '" aria-label="שאלה אחת"><span class="qt">' + esc(NQ[n.q].t) + '</span><p class="nqs">' + esc(NQ[n.q].sub) + '</p>'
+    + main.map(function(o){ return '<button type="button" class="qo" data-v="' + o[0] + '">' + esc(o[1]) + '</button>'; }).join('')
+    + (call ? '<button type="button" class="qgo" data-v="call">' + esc(call[1]) + '</button>' : '')
+    + '<div class="err" role="alert"></div></section>';
+}
+function nWire(){
+  var box = document.getElementById('nq'); if (!box) return;
+  box.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-v]'); if (!b || b.disabled) return;
+    var q = Number(box.getAttribute('data-q')), a = b.getAttribute('data-v'), err = box.querySelector('.err'), all = [].slice.call(box.querySelectorAll('button'));
+    all.forEach(function(x){ x.disabled = true; }); b.setAttribute('aria-pressed', 'true'); err.textContent = '';
+    var done = function(){ box.innerHTML = '<div class="qend" tabindex="-1"><p>' + esc(nqThanks(q, a, box.getAttribute('data-first'))) + '</p></div>'; var qe = box.querySelector('.qend'); if (qe) qe.focus(); };
+    if (PV) return done();
+    fetch(API + '/yad2/nudge', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ c: c, q: q, a: a }), keepalive: true })
+      .then(function(r){ return r.json().then(function(j){ if (!r.ok || !j.ok) throw new Error('x'); }); })
+      .then(done)
+      .catch(function(){ all.forEach(function(x){ x.disabled = false; }); b.removeAttribute('aria-pressed'); err.textContent = 'לא הצלחנו לשלוח כרגע. נסו שוב בעוד רגע.'; });
+  });
+}
 var QSKIP = [];   /* 08/12 (גל): מה שהליד כבר סימן בטופס לא נשאל שוב. השרת שולח qual.skip, למשל ['price'] כשהתקציב ידוע */
 function qBox(d, key, req){
   if (!d.qual) return '';
@@ -439,10 +477,10 @@ function single(d){
     + '<div class="raz"><img src="../img/raz.jpg" alt="' + esc(ALL.razName || 'רז מאיר כהן') + '"><div><b>' + esc(ALL.razName || 'רז מאיר כהן') + '</b><small>' + esc(ALL.razRole || '') + '</small></div></div>'
     + '</section>';
 
-  view.innerHTML = '<div class="sp">' + gal + '<div class="side">' + head + act + '</div>' + body + '</div>'
+  view.innerHTML = nBox(d) + '<div class="sp">' + gal + '<div class="side">' + head + act + '</div>' + body + '</div>'
     + '<div class="bar" id="bar">' + (p.price ? '<span class="bp">' + nis(p.price) + '</span>' : '') + wantBtn(req, k) + '</div>';
   if (N) gallery(view.querySelector('.gal'), shots, view.querySelector('.thumbs'));
-  qWire(k);
+  qWire(k); nWire();
   stickyBar();
   step('m_view', k);
 }
@@ -537,7 +575,7 @@ function render(d){
     + (d.search ? '<p class="sub">לפי מה שסימנת: ' + esc(d.search) + '</p>' : '')
     + (n && d.near ? '<p class="nearnote">לא מצאנו כרגע דירה שעונה על כל מה שסימנת. אלה הכי קרובות, ורז מצליב בשבילך גם מאגרי נכסים נוספים.</p>' : '');
   h += n ? d.props.map(card).join('') : '<div class="empty">רז מצליב עכשיו את מה שחיפשת מול מאגרי נכסים נוספים, ויחזור אליך עם הדירות שהכי מתאימות לך.</div>';
-  view.innerHTML = h;
+  view.innerHTML = nBox(d) + h; nWire();
   [].slice.call(document.querySelectorAll('.ph')).forEach(function(el){
     el.addEventListener('scroll', function(){ var i = Math.round(Math.abs(el.scrollLeft) / el.clientWidth); [].slice.call(el.parentNode.querySelectorAll('.dots i')).forEach(function(d, k){ d.classList.toggle('on', k === i); }); }, { passive: true });
   });
@@ -572,7 +610,7 @@ document.addEventListener('click', function(e){
 if (!PV && !/^[A-Za-z0-9]{12}$/.test(c)) { view.innerHTML = '<div class="empty">הקישור לא שלם. פתחו אותו שוב מההודעה בוואטסאפ.</div>'; return; }
 fetch(API + (PV ? '/yad2/m?p=' + encodeURIComponent(PV) + (Q.get('form') === '1' ? '&form=1' : '') : '/yad2/m?c=' + encodeURIComponent(c)), { cache: 'no-store' })
   .then(function(r){ return r.json(); })
-  .then(function(j){ if (!j.ok) throw new Error('x'); if (j.mode === 'single' && j.prop) single(j); else render(j); })
+  .then(function(j){ if (!j.ok) throw new Error('x'); if (PV && NQ_PV[Q.get('nudge')]) j.nudge = { q: Number(Q.get('nudge')), opts: NQ_PV[Q.get('nudge')].map(function(o){ return { k: o[0], t: o[1] }; }) }; if (j.mode === 'single' && j.prop) single(j); else render(j); })
   .catch(function(){ view.innerHTML = '<div class="empty">לא הצלחנו לטעון את הדירות. נסו לרענן את הדף בעוד רגע.</div>'; });
 })();
 </script>
