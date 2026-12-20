@@ -405,7 +405,7 @@ function single(d){
     + C.hood.map(function(h){ return '<li><span class="i">' + ico(pick(R_HOOD, h, 'pin')) + '</span><span>' + esc(h) + '</span></li>'; }).join('') + '</ul></section>' : '';
   var know = C.know ? '<section class="sec know info"><h2>' + ico('gift') + esc(C.knowT || 'חשוב לדעת') + '</h2><ul>'
     + sentences(C.know).map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></section>' : '';
-  var body = '<div class="g-body">' + tourHTML(C) + story(C.story, C.bold) + futureHTML(C) + hl + hood + know + '</div>';
+  var body = '<div class="g-body">' + futureHTML(C) + tourHTML(C) + story(C.story, C.bold) + hl + hood + know + '</div>';
 
   var req = !!(p.requested || d.requested);
   window.__P = p; window.__C = C; window.__IMG = shots.length ? shots[0].src : '';
